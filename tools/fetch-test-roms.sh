@@ -126,14 +126,18 @@ fetch_zip() { # NAME URL SHA256
     echo "$name: fetched $want"
 }
 
-fetch_file() { # NAME FILE URL SHA256
-    local name=$1 file=$dest/$1/$2 url=$3 want=$4
+fetch_file() { # NAME FILE URL SHA256 [TRIES]
+    local name=$1 file=$dest/$1/$2 url=$3 want=$4 tries=${5:-8}
     if [[ -f $file && $(sha256_file "$file") == "$want" ]]; then
         echo "$name: already at $want"
         return
     fi
     mkdir -p "$dest/$name"
-    curl -fsSL --retry 8 --retry-delay 15 --retry-all-errors "$url" -o "$file.part"
+    if ! curl -fsSL --retry "$tries" --retry-delay 15 --retry-all-errors "$url" -o "$file.part"; then
+        rm -f "$file.part"
+        echo "$name: NOT FETCHED ($url)" >&2
+        return 1
+    fi
     local got
     got=$(sha256_file "$file.part")
     if [[ $got != "$want" ]]; then
@@ -215,9 +219,11 @@ fetch Famicom-Tests https://github.com/HeeminTV/Famicom-Tests e4c11fdd102f765320
     '/saxtest/*' '/n163_rammirroringtest/*' '/n163_addresswrappingtest/*' /LICENSE.md
 fetch rambo1 https://github.com/teaguecl/nes_tengen_rambo1_research 19f06123a05d8d8e183a13dec31d9b6ef19f3554 \
     '/rom/build/*.nes' /LICENSE
+# The Internet Archive is out of reach for some machines. That must not stop what comes after it.
 fetch_file full_nes_palette full_nes_palette.nes \
     http://web.archive.org/web/20230826074735id_/http://www.slack.net/~ant/nes-hacks/full_nes_palette.nes \
-    715494583c17c3884923e47032374da12f0a8aac3b5e68dc59a29fd02f005033
+    715494583c17c3884923e47032374da12f0a8aac3b5e68dc59a29fd02f005033 2 ||
+    echo "full_nes_palette: its picture test will be skipped" >&2
 fetch_file allpads allpads.nes https://github.com/pinobatch/allpads-nes/releases/download/v0.09/allpads.nes \
     9ce022805eb472e4ad9a9a7b101a685a86267c6448cc47176b14ee95d0c4afb9
 fetch nes-audio-tests https://github.com/bbbradsmith/nes-audio-tests 99ef107f3f3ffe19f72937507ca0820a4f5c34cd \
