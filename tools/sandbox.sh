@@ -10,6 +10,8 @@
 #   RATNES_WORK     the only writable directory, shown at /work
 #                   (default: $RATNES_BUILDER/work)
 #   RATNES_MEMORY   the memory limit, 1500M by default
+#   RATNES_NO_SYSTEMD=1  run without systemd, for containers that have none.
+#                   Every other wall stays, but nothing limits memory or processes.
 set -euo pipefail
 if (( $# == 0 )) || [[ -z $1 || $1 == -* ]]; then
     echo "usage: sandbox.sh COMMAND [ARG ...]" >&2
@@ -26,8 +28,13 @@ fi
 mkdir -p -- "$work" "$builder/roms" "$builder/games"
 work=$(cd -- "$work" && pwd -P)
 ulimit -c 0
-exec systemd-run --user --scope --quiet \
-    -p MemoryMax="${RATNES_MEMORY:-1500M}" -p MemorySwapMax=128M -p TasksMax=512 -- \
+limits=(systemd-run --user --scope --quiet
+    -p "MemoryMax=${RATNES_MEMORY:-1500M}" -p MemorySwapMax=128M -p TasksMax=512 --)
+if [[ ${RATNES_NO_SYSTEMD:-0} == 1 ]]; then
+    limits=()
+    echo "sandbox: RATNES_NO_SYSTEMD=1, so there is no limit on memory or processes" >&2
+fi
+exec ${limits[@]+"${limits[@]}"} \
     nice -n 10 bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL \
     --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
     --ro-bind /etc/alternatives /etc/alternatives \
