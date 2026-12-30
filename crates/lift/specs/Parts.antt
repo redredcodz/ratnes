@@ -5,9 +5,9 @@ from Rattle.lift.specs.Cert use
     GoalsValid, cert_bytes_bound_t, cert_bytes_flags, cert_bytes_goals, cert_bytes_prg_len,
     cert_bytes_require_dmc_silent, cert_bytes_wait_for_start
 from Rattle.lift.specs.PotV3 use PotValidV3
-from Rattle.lift.specs.TypedBond use PartOk
+from Rattle.lift.specs.TypedBond use PartOk, Sound
 from Rattle.lift.specs.TypedJoint use Owned
-from Rattle.lift.types use cert-GoalRec as Goal, parts-Part as Part, parts-Plan as Plan, parts-Shelf as Shelf, pot-PotRecV3 as Pot, typed_joint-Side as Side
+from Rattle.lift.types use cert-GoalRec as Goal, parts-Part as Part, parts-Plan as Plan, parts-Shelf as Shelf, parts-Taken as Taken, pot-PotRecV3 as Pot, typed_joint-Side as Side
 from RattleGenerated.Prelude use Bool, List, length, true, ◌≡◌
 from native.List use get_elem?
 from std.Option use some
@@ -53,3 +53,9 @@ BookDone p marks k = (h : Side) → get_elem? p.joint.sides k ≡ some h → Mar
 
 abbrev pub DoneTo : Shelf → List Bool → ℕ → Type 0
 DoneTo p marks n = (k : ℕ) → k < n → BookDone p marks k
+
+-- The books that a run took without a look at their rows are right. That is
+-- what the check of the same files for the same goals shows, so a run that
+-- takes a file by the receipt of an earlier one says what follows from this.
+abbrev pub Vouched : List ℕ → List Taken → Type 0
+Vouched prg ts = (i : ℕ) (t : Taken) → get_elem? ts i ≡ some t → Sound prg t.goals.1 t.aid.1

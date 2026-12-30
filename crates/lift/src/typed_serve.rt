@@ -171,11 +171,9 @@ pub(crate) fn serves(
 ) -> bool
     requires raw_ok { off + count * 4 ≤ length raw.now }
     requires valid { specs.CertStructOk (specs.with_ram c.now raw.now off count true) }
-    requires sound {
-        (length j.now.sides ≡ 0) ⊎ specs.typed_joint.Allied prg.now c.now.goals j.now
-    }
     ensures sem {
-        result ≡ true → (g : types.typed_gate-Gate) (r : types.typed-Row) →
+        result ≡ true → (length j.now.sides ≡ 0) ⊎ specs.typed_joint.Allied prg.now c.now.goals j.now →
+        (g : types.typed_gate-Gate) (r : types.typed-Row) →
         specs.typed_gate.RowAt gs.now at.gate at.row g r →
         specs.typed_gate.Served prg.now (specs.with_ram c.now raw.now off count true) pots.now gs.now g r
     }
@@ -208,11 +206,9 @@ pub(crate) fn enters(
 ) -> bool
     requires raw_ok { off + count * 4 ≤ length raw.now }
     requires valid { specs.CertStructOk (specs.with_ram c.now raw.now off count true) }
-    requires promise {
-        specs.typed_gate.Kept prg.now (specs.with_ram c.now raw.now off count true) pots.now g.now r.now
-    }
     ensures sem {
         result ≡ true →
+        specs.typed_gate.Kept prg.now (specs.with_ram c.now raw.now off count true) pots.now g.now r.now →
         specs.routine.Passage prg.now (specs.with_ram c.now raw.now off count true) pots.now i
     }
 {

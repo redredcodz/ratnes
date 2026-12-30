@@ -14,23 +14,33 @@ pub from Rattle.liftcheck.crate.proofs.ParallelProofs use
     parallel-shelf-crew-requires-clause-fit,
     parallel-shelf-proved-requires-clause-fit
 
+pub mod Receipts
+
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
-from Rattle.lift.specs.Ring use CheckedTo, Decoded, DecodedTo
+from Rattle.lift.specs.Batch use Chain
+from Rattle.lift.specs.Parts use Vouched
+from Rattle.lift.specs.Ring use At, CheckedTo, Decoded, DecodedTo
 from Rattle.lift.specs.RingGate use Marked
 from Rattle.lift.specs.TypedBond use Sound
+from Rattle.lift.types use parts-Taken as Taken, ring-Open as Open, typed_serve-Spot as Spot
+from Rattle.liftcheck.crate.proofs.Receipts use vouched_before, vouched_last
 from Rattle.liftcheck.crate.needs use
-    gates-check-serve-requires-clause-before-goal,
-    gates-check-serve-requires-clause-decoded-goal,
-    gates-check-serve-requires-clause-sound-goal,
+    gates-trust-returns-clause-kept-goal,
+    gates-trust-returns-clause-after-goal,
     gates-check-finish-requires-clause-sound-goal,
+    gates-check-loop-i-preserved-goal,
+    gates-check-returns-in_err-done-clause-kept-goal,
+    gates-check-returns-in-Err-3-clause-kept-goal,
+    gates-check-returns-clause-kept-goal,
+    gates-check-returns-clause-checked-goal,
     ring-check_all-check_next-requires-clause-sound-goal,
     ring-check_all-loop-k-preserved-goal,
     ring-check_all-returns-clause-checked-goal,
     ring-verify-cross-requires-clause-decoded-goal,
     ring-verify-check_all-requires-clause-decoded-goal,
     ring-verify-joined-requires-clause-decoded-goal,
-    ring-verify-joined-requires-clause-checked-goal
-from RattleGenerated.Prelude use ◌+◌, ◌≡◌
+    ring-verify-returns-clause-chain-goal
+from RattleGenerated.Prelude use List, ◌+◌, ◌≡◌
 from native.List use length
 from std.Logic use inl, inr
 from std.Path use subst, sym
@@ -52,44 +62,94 @@ ring-verify-joined-requires-clause-decoded k =
     subst (λ os. DecodedTo k.args.ds.now os (length os)) (sym k.deref-3.ensures.value)
         (k.decode_all.ensures.decoded k.in-Ok-decode_all.field-0 k.in-Ok-decode_all.is)
 
-pub ring-verify-joined-requires-clause-checked {𝓁} : ring-verify-joined-requires-clause-checked-goal {𝓁}
-ring-verify-joined-requires-clause-checked k =
-    subst (λ os. CheckedTo k.args.prg.now k.args.ds.now os (length os)) (sym k.deref-3.ensures.value)
-        (subst (λ os. CheckedTo k.args.prg.now k.args.ds.now os (length os)) k.deref-2.ensures.value
-            (k.check_all.ensures.checked k.in_ok-check_all.is))
+-- The result of the last step is the result of the run.
+pub ring-verify-returns-clause-chain {𝓁} : ring-verify-returns-clause-chain-goal {𝓁}
+ring-verify-returns-clause-chain k v ok vouched d at =
+    let a = k.args in
+    let taken = subst (λ (ts : List Taken). Vouched a.prg.now ts) k.end-taken vouched in
+    let checked = subst (λ os. CheckedTo a.prg.now a.ds.now os (length os)) (sym k.deref-3.ensures.value)
+        (subst (λ os. CheckedTo a.prg.now a.ds.now os (length os)) k.deref-2.ensures.value
+            (k.check_all.ensures.checked k.in_ok-check_all.is taken)) in
+    let same : k.in-Ok-joined.field-0 ≡ v = grind_qf only ok in
+    subst (λ w. Chain a.prg.now a.meta.now a.data.now d a.gs.now a.delay a.r a.any_shifts w) same
+        (k.joined.ensures.chain k.in-Ok-joined.field-0 k.in-Ok-joined.is checked d at)
+
+-- Books that are taken by receipt serve rows if they are right.
+
+pub gates-trust-returns-clause-kept {𝓁} : gates-trust-returns-clause-kept-goal {𝓁}
+gates-trust-returns-clause-kept k =
+    vouched_before k.args.prg.now k.args.taken.old k.args.taken.new k.of.result k.push.ensures.value
+
+pub gates-trust-returns-clause-after {𝓁} : gates-trust-returns-clause-after-goal {𝓁}
+gates-trust-returns-clause-after k v ok vouched marked =
+    let a = k.args in
+    let t = k.of.result in
+    let last : Sound a.prg.now t.goals.1 t.aid.1 =
+        vouched_last a.prg.now a.taken.old a.taken.new t k.push.ensures.value vouched in
+    let sound : Sound a.prg.now a.o.now.table.cert.goals k.in-Ok-take.field-0 =
+        subst (λ e. Sound a.prg.now a.o.now.table.cert.goals e) k.of.ensures.aid
+            (subst (λ gs. Sound a.prg.now gs t.aid.1) k.of.ensures.goals last) in
+    let same : k.in-Ok-serve.field-0 ≡ v = grind_qf only ok in
+    subst (λ (xs : List Spot). Marked a.prg.now a.d.now a.o.now a.gs.now.gates xs) same
+        (k.serve.ensures.after k.in-Ok-serve.field-0 k.in-Ok-serve.is sound marked)
 
 -- The table whose turn it is, for one more file of books between its gates.
 
-pub gates-check-serve-requires-clause-decoded {𝓁} : gates-check-serve-requires-clause-decoded-goal {𝓁}
-gates-check-serve-requires-clause-decoded k =
-    let d = k.element-ds.value in
-    let o = k.element-os.value in
-    subst (λ x. Decoded x o) (sym k.deref-5.ensures.value)
-        (k.requires.decoded k.args.k d o (at_bound k.args.os.now k.args.k k.element-os.is)
-            (k.element-ds.is, k.element-os.is))
+pub gates-check-loop-i-preserved {𝓁} : gates-check-loop-i-preserved-goal {𝓁}
+gates-check-loop-i-preserved k =
+    let prg = k.args.prg.now in
+    let gs = k.in-Ok-read.field-0.gates in
+    let e = k.element-ds.value in
+    let q = k.element-os.value in
+    let new = k.in_ok-done.field-0 in
+    (λ vouched. k.loop-i.invariant.0 (k.next-done.ensures.kept vouched),
+     λ vouched d o at.
+        let old = k.loop-i.invariant.1 (k.next-done.ensures.kept vouched) e q (k.element-ds.is, k.element-os.is) in
+        let before : Marked prg k.deref-3.result.now q gs k.loop-i.done =
+            subst (λ (x : List _). Marked prg x q gs k.loop-i.done) (sym k.deref-3.ensures.value) old in
+        let after : Marked prg k.deref-3.result.now q gs new =
+            k.next-done.ensures.after new k.in_ok-done.is vouched before in
+        let bytes : e ≡ d = grind_qf only (k.element-ds.is, at.0) in
+        let table : q ≡ o = grind_qf only (k.element-os.is, at.1) in
+        subst (λ (x : Open). Marked prg d x gs new) table
+            (subst (λ (x : List _). Marked prg x q gs new) bytes
+                (subst (λ (x : List _). Marked prg x q gs new) k.deref-3.ensures.value after)))
 
-pub gates-check-serve-requires-clause-before {𝓁} : gates-check-serve-requires-clause-before-goal {𝓁}
-gates-check-serve-requires-clause-before k =
-    let d = k.element-ds.value in
-    let o = k.element-os.value in
-    subst (λ x. Marked k.args.prg.now x o k.in-Ok-read.field-0.gates k.loop-i.done) (sym k.deref-5.ensures.value)
-        (k.loop-i.invariant d o (k.element-ds.is, k.element-os.is))
+pub gates-check-returns-in_err-done-clause-kept {𝓁} : gates-check-returns-in_err-done-clause-kept-goal {𝓁}
+gates-check-returns-in_err-done-clause-kept k vouched =
+    k.loop-i.invariant.0 (k.next-done.ensures.kept
+        (subst (λ (ts : List Taken). Vouched k.args.prg.now ts) k.end-taken vouched))
+
+pub gates-check-returns-in-Err-3-clause-kept {𝓁} : gates-check-returns-in-Err-3-clause-kept-goal {𝓁}
+gates-check-returns-in-Err-3-clause-kept k vouched =
+    k.loop-i.invariant.0 (subst (λ (ts : List Taken). Vouched k.args.prg.now ts) k.end-taken vouched)
+
+pub gates-check-returns-clause-kept {𝓁} : gates-check-returns-clause-kept-goal {𝓁}
+gates-check-returns-clause-kept k vouched =
+    k.loop-i.invariant.0 (subst (λ (ts : List Taken). Vouched k.args.prg.now ts) k.end-taken vouched)
+
+pub gates-check-returns-clause-checked {𝓁} : gates-check-returns-clause-checked-goal {𝓁}
+gates-check-returns-clause-checked k ok vouched before =
+    let prg = k.args.prg.now in
+    let gs = k.in-Ok-read.field-0.gates in
+    let taken = subst (λ (ts : List Taken). Vouched prg ts) k.end-taken vouched in
+    elim k.match-finish.branch [
+      | inl way ↦ k.finish.ensures.checked way.in-Ok-finish.is before (λ d o at.
+            subst (λ (xs : List Spot). Marked prg d o gs xs) (sym k.deref-5.ensures.value)
+                (k.loop-i.invariant.1 taken d o at))
+      | inr way ↦ absurd (grind_qf only (ok, way.value-is))
+    ]
 
 -- The books that shelf returns are for the goals of the table in question.
 
-pub gates-check-serve-requires-clause-sound {𝓁} : gates-check-serve-requires-clause-sound-goal {𝓁}
-gates-check-serve-requires-clause-sound k =
-    subst (λ gs. Sound k.args.prg.now gs k.in-Ok-shelf.field-0) k.deref-3.ensures.value
-        (k.shelf.ensures.sound k.in-Ok-shelf.field-0 k.in-Ok-shelf.is)
-
 pub gates-check-finish-requires-clause-sound {𝓁} : gates-check-finish-requires-clause-sound-goal {𝓁}
 gates-check-finish-requires-clause-sound k d o at =
-    let e = k.in-Ok-shelf-2.field-0 in
+    let e = k.in-Ok-shelf.field-0 in
     let q = k.element-os.value in
     let same : q ≡ o = grind_qf only (k.element-os.is, at.1) in
     subst (λ x. Sound k.args.prg.now x.table.cert.goals e) same
-        (subst (λ gs. Sound k.args.prg.now gs e) k.deref-6.ensures.value
-            (k.shelf-2.ensures.sound e k.in-Ok-shelf-2.is))
+        (subst (λ gs. Sound k.args.prg.now gs e) k.deref-4.ensures.value
+            (k.shelf.ensures.sound e k.in-Ok-shelf.is))
 
 pub ring-check_all-check_next-requires-clause-sound {𝓁} : ring-check_all-check_next-requires-clause-sound-goal {𝓁}
 ring-check_all-check_next-requires-clause-sound k d o at =
@@ -101,19 +161,25 @@ ring-check_all-check_next-requires-clause-sound k d o at =
             (k.shelf.ensures.sound e k.in-Ok-shelf.is))
 
 pub ring-check_all-returns-clause-checked {𝓁} : ring-check_all-returns-clause-checked-goal {𝓁}
-ring-check_all-returns-clause-checked k _ =
+ring-check_all-returns-clause-checked k _ vouched =
     let all : k.loop-k.k ≡ length k.args.os.now =
         omega only (k.loop-k.invariant.0, k.loop-k-test.is, k.len.ensures.value) in
-    subst (λ n. CheckedTo k.args.prg.now k.args.ds.now k.args.os.now n) all k.loop-k.invariant.1
+    subst (λ n. CheckedTo k.args.prg.now k.args.ds.now k.args.os.now n) all
+        (k.loop-k.invariant.1 (subst (λ (ts : List Taken). Vouched k.args.prg.now ts) k.end-taken vouched))
 
 pub ring-check_all-loop-k-preserved {𝓁} : ring-check_all-loop-k-preserved-goal {𝓁}
 ring-check_all-loop-k-preserved k =
     let prg = k.args.prg.now in
     let ds = k.args.ds.now in
     let os = k.args.os.now in
-    let next : CheckedTo prg ds os (k.loop-k.k + 1) = elim k.if-g-len.branch [
-          | inl way ↦ way.check.ensures.checked way.in_ok-check.is
+    let next : Vouched prg k.if-g-len.taken → CheckedTo prg ds os (k.loop-k.k + 1) = λ vouched.
+        elim k.if-g-len.branch [
+          | inl way ↦
+              let now = subst (λ (ts : List Taken). Vouched prg ts) way.taken-is vouched in
+              way.check.ensures.checked way.in_ok-check.is now
+                  (k.loop-k.invariant.1 (way.check.ensures.kept now))
           | inr way ↦ way.check_next.ensures.checked way.in-Ok-check_next.is
+              (k.loop-k.invariant.1 (subst (λ (ts : List Taken). Vouched prg ts) way.taken-is vouched))
         ] in
     (omega only (k.loop-k-test.is, k.len.ensures.value, k.k.is),
-     subst (λ n. CheckedTo prg ds os n) (sym k.k.is) next)
+     λ vouched. subst (λ n. CheckedTo prg ds os n) (sym k.k.is) (next vouched))

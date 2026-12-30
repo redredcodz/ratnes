@@ -1,0 +1,89 @@
+//! Books that an earlier run found right: books, --receipts.
+//!
+//! `liftcheck books ROM GOALS FILE..` checks files of books by themselves and
+//! prints a line for each, its receipt. A later run gets these lines with
+//! --receipts and doesn't look at the rows of the same files again. It does
+//! look at all that depends on the gates and the tables. So its result holds if
+//! the books of those files are right, which is what the receipts say, and its
+//! line starts with "if-receipts" and has their number and digest.
+#![dialect(Rust)]
+
+use std::fs;
+
+use lift::GoalRec;
+use lift::cert_v3::Location;
+use lift::parts;
+use movie::sha256::{sha256, to_hex};
+
+use crate::parallel;
+
+/// The receipts that a run was given, and those that it relied on.
+pub struct Receipts {
+    prg: String,
+    lines: Vec<String>,
+    pub used: Vec<String>,
+}
+
+// What was checked: the bytes of the file, for these goals in this program.
+fn line(file: &[u8], gs: &[GoalRec], prg: &str) -> String {
+    format!("books sha256={} goals={} prg_sha256={} right", to_hex(&sha256(file)), crate::format_goals(gs), prg)
+}
+
+impl Receipts {
+    /// The lines of the file, if one is named, for the program with this digest.
+    pub fn read(path: &Option<String>, prg: &str) -> Result<Receipts, String> {
+        let mut lines: Vec<String> = Vec::new();
+        if let Some(ref name) = *path {
+            let text = match fs::read_to_string(name.as_str()) {
+                Ok(t) => t,
+                Err(e) => return Err(format!("cannot read receipts {}: {}", name, e)),
+            };
+            if !text.is_empty() && !text.ends_with("\n") {
+                return Err(format!("the last line of the receipts {} is cut off", name));
+            }
+            for l in text.lines() {
+                if !l.starts_with("books sha256=") || !l.ends_with(" right") {
+                    return Err(format!("receipts {}: line {} is no receipt", name, lines.len() + 1));
+                }
+                lines.push(l.to_string());
+            }
+        }
+        Ok(Receipts { prg: prg.to_string(), lines, used: Vec::new() })
+    }
+
+    /// The receipt for these books, if it is there.
+    pub fn find(&self, file: &[u8], gs: &[GoalRec]) -> Option<String> {
+        if self.lines.is_empty() || parts::old_form(file) { return None; }
+        let want = line(file, gs, self.prg.as_str());
+        let mut i: usize = 0;
+        while i < self.lines.len() {
+            if self.lines[i] == want { return Some(want); }
+            i += 1;
+        }
+        None
+    }
+
+    /// The line of the result, which says so if it relies on receipts.
+    pub fn mark(&self, result: String) -> String {
+        if self.used.is_empty() { return result; }
+        let mut all = String::new();
+        let mut i: usize = 0;
+        while i < self.used.len() {
+            all.push_str(self.used[i].as_str());
+            all.push_str("\n");
+            i += 1;
+        }
+        format!("if-receipts {} receipts={} receipts_sha256={}", result, self.used.len(), to_hex(&sha256(all.as_bytes())))
+    }
+}
+
+/// Check one file of books by itself. What it returns is its receipt.
+pub fn issue(prg: &[u8], digest: &str, gs: &[GoalRec], path: &str, workers: usize) -> Result<String, String> {
+    let file = crate::read_joint(&Some(path.to_string()), None)?;
+    let mut log = Location::empty();
+    let mut side: Option<usize> = None;
+    match parallel::shelf(prg, gs, &file, workers, &mut side, &mut log) {
+        Ok(_) => Ok(line(&file, gs, digest)),
+        Err(e) => Err(format!("{} [{}]", crate::located_in(crate::err_reason(e), &log, side), path)),
+    }
+}

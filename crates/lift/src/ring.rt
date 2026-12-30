@@ -211,12 +211,14 @@ pub fn check_next(
     log: &mut Location, hints: &[u8],
 ) -> Result<(), CertError>
     requires decoded { specs.ring.DecodedTo ds.now os.now (length os.now) }
-    requires before { specs.ring.CheckedTo prg.now ds.now os.now k }
     requires sound {
         (d : List ℕ) (o : types.ring-Open) → specs.ring.At ds.now os.now k d o →
         specs.typed_bond.Sound prg.now o.table.cert.goals book.now
     }
-    ensures checked { result ≡ Ok tt → specs.ring.CheckedTo prg.now ds.now os.now (k + 1) }
+    ensures checked {
+        result ≡ Ok tt →
+        specs.ring.CheckedTo prg.now ds.now os.now k → specs.ring.CheckedTo prg.now ds.now os.now (k + 1)
+    }
 {
     log.table = k;
     if k >= os.len() || k >= ds.len() { return Err(CertError::BadCount); }
@@ -260,10 +262,11 @@ pub fn joined(
 ) -> Result<Via, CertError>
     requires same { raw ≡ true → data.now ≡ meta.now }
     requires decoded { specs.ring.DecodedTo ds.now os.now (length os.now) }
-    requires checked { specs.ring.CheckedTo prg.now ds.now os.now (length os.now) }
     requires crossed { specs.ring.Crossed ds.now os.now (length os.now) }
     ensures chain {
-        (v : types.batch-Via) → result ≡ Ok v → (d : List ℕ) → get_elem? ds.now 0 ≡ some d →
+        (v : types.batch-Via) → result ≡ Ok v →
+        specs.ring.CheckedTo prg.now ds.now os.now (length os.now) →
+        (d : List ℕ) → get_elem? ds.now 0 ≡ some d →
         specs.batch.Chain prg.now meta.now data.now d gs.now delay r any_shifts v
     }
 {

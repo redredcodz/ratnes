@@ -2,7 +2,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod RingProofs {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.lift.crate.needs {𝓁} use
     ring-decode_all-loop-t-preserved-goal,
     ring-covers-returns-clause-sem-goal,
@@ -15,8 +16,8 @@ from Rattle.lift.crate.needs {𝓁} use
 from Rattle.lift.crate.proofs.AbsProofs use get_elem_push_cases
 from Rattle.lift.crate.proofs.Ring use accepted, one_further
 from Rattle.lift.crate.proofs.TypedLine use grown_length
-from Rattle.lift.specs.Batch use Chain, Linked, Piece, Priced
-from Rattle.lift.specs.Cert use MemberToAbsSound
+from Rattle.lift.specs.Batch use Chain, Linked, Piece, remainder
+from Rattle.lift.specs.Cert use CertStructOk, MemberToAbsSound
 from Rattle.lift.specs.Ring use Covers, Decoded, Lands, whole
 from Rattle.lift.types use batch-Via as Via
 from RattleGenerated.Prelude use List, false, length, ◌≡◌
@@ -85,7 +86,7 @@ ring-check_next-check_prefix_v3-requires-clause-sound k =
     k.requires.sound k.element-ds.value k.element-os.value (k.element-ds.is, k.element-os.is)
 
 pub ring-check_next-returns-clause-checked : ring-check_next-returns-clause-checked-goal
-ring-check_next-returns-clause-checked k ok =
+ring-check_next-returns-clause-checked k ok before =
     let prg = k.args.prg.now in
     let q = k.element-os.value in
     let e = k.element-ds.value in
@@ -94,7 +95,7 @@ ring-check_next-returns-clause-checked k ok =
         subst (λ ps. Piece prg (whole e q) ps q.end) k.deref.ensures.value
             (subst (λ x. Piece prg (whole x q) k.deref.result.now q.end) k.deref-2.ensures.value rows) in
     one_further {P = λ d o. Piece prg (whole d o) o.table.pots o.end} k.args.ds.now k.args.os.now k.args.k
-        k.requires.before
+        before
         (λ d o at.
             let bytes : e ≡ d = grind_qf only (k.element-ds.is, at.0) in
             let table : q ≡ o = grind_qf only (k.element-os.is, at.1) in
@@ -110,14 +111,14 @@ ring-header-returns-clause-sem k _ =
 
 pub ring-joined-link-requires-clause-tail : ring-joined-link-requires-clause-tail-goal
 ring-joined-link-requires-clause-tail k =
-    let need = k.requires in
     let q = k.element-os.value in
-    subst (λ ys. Priced k.args.prg.now ys q.table) (sym k.deref-3.ensures.value)
-        (accepted k.args.prg.now k.args.ds.now k.args.os.now need.decoded need.checked need.crossed
-            0 k.element-ds.value q (k.element-ds.is, k.element-os.is))
+    let read = k.requires.decoded 0 k.element-ds.value q (at_bound k.args.os.now 0 k.element-os.is)
+        (k.element-ds.is, k.element-os.is) in
+    subst (λ ys. (q.table.off + q.table.count * 4 ≤ length ys) × CertStructOk (remainder q.table ys))
+        (sym k.deref-3.ensures.value) (read.0, read.1)
 
 pub ring-joined-returns-clause-chain : ring-joined-returns-clause-chain-goal
-ring-joined-returns-clause-chain k v ok d at =
+ring-joined-returns-clause-chain k v ok checked d at =
     let a = k.args in
     let need = k.requires in
     let p = k.in_ok-p.field-0 in
@@ -128,7 +129,7 @@ ring-joined-returns-clause-chain k v ok d at =
     let equal : actual ≡ v = grind_qf only ok in
     let bytes : e ≡ d = grind_qf only (k.element-ds.is, at) in
     let head = k.header.ensures.sem k.in_ok-header.is in
-    let tail = accepted a.prg.now a.ds.now a.os.now need.decoded need.checked need.crossed
+    let tail = accepted a.prg.now a.ds.now a.os.now need.decoded checked need.crossed
         0 e k.element-os.value (k.element-ds.is, k.element-os.is) in
     let links = subst (λ ys. Linked a.prg.now a.data.now p ys f a.delay a.r a.gs.now (length p.cert.members))
         k.deref-3.ensures.value (k.link.ensures.links k.in_ok-link.is) in

@@ -102,10 +102,10 @@ fn serve_all(
     prg: &[u8], d: &[u8], o: &Open, gs: &Gates, aid: &Aid, done: Vec<Spot>, miss: &mut Miss,
 ) -> Option<Vec<Spot>>
     requires decoded { specs.ring.Decoded d.now o.now }
-    requires sound { specs.typed_bond.Sound prg.now o.now.table.cert.goals aid.now }
-    requires before { specs.ring_gate.Marked prg.now d.now o.now gs.now.gates done }
     ensures after {
         (v : List types.typed_serve-Spot) → result ≡ some v →
+        specs.typed_bond.Sound prg.now o.now.table.cert.goals aid.now →
+        specs.ring_gate.Marked prg.now d.now o.now gs.now.gates done →
         specs.ring_gate.Marked prg.now d.now o.now gs.now.gates v
     }
 {
@@ -135,10 +135,10 @@ pub fn serve(
     prg: &[u8], d: &[u8], o: &Open, gs: &Gates, aid: &Aid, done: Vec<Spot>, miss: &mut Miss,
 ) -> Result<Vec<Spot>, CertError>
     requires decoded { specs.ring.Decoded d.now o.now }
-    requires sound { specs.typed_bond.Sound prg.now o.now.table.cert.goals aid.now }
-    requires before { specs.ring_gate.Marked prg.now d.now o.now gs.now.gates done }
     ensures after {
         (v : List types.typed_serve-Spot) → result ≡ Ok v →
+        specs.typed_bond.Sound prg.now o.now.table.cert.goals aid.now →
+        specs.ring_gate.Marked prg.now d.now o.now gs.now.gates done →
         specs.ring_gate.Marked prg.now d.now o.now gs.now.gates v
     }
 {
@@ -203,11 +203,9 @@ fn entrance(gs: &Gates, i: usize) -> usize {
 fn through(prg: &[u8], d: &[u8], o: &Open, gs: &Gates, i: usize, k: usize, miss: &mut Miss) -> bool
     requires inside { k < length gs.now.enters }
     requires decoded { specs.ring.Decoded d.now o.now }
-    requires served {
-        specs.typed_gate.AllServed prg.now (specs.ring.whole d.now o.now) o.now.table.pots gs.now.gates
-    }
     ensures sem {
         result ≡ true →
+        specs.typed_gate.AllServed prg.now (specs.ring.whole d.now o.now) o.now.table.pots gs.now.gates →
         specs.routine.Passage prg.now (specs.ring.whole d.now o.now) o.now.table.pots i
     }
 {
@@ -238,12 +236,11 @@ fn all_hold(
     requires decoded { specs.ring.Decoded d.now o.now }
     requires head { specs.batch.Piece prg.now (specs.ring.whole d.now o.now) o.now.table.pots 0 }
     requires inside { o.now.end ≤ length o.now.table.cert.members }
-    requires served {
-        specs.typed_gate.AllServed prg.now (specs.ring.whole d.now o.now) o.now.table.pots gs.now.gates
-    }
     requires sound { specs.typed_bond.Sound prg.now o.now.table.cert.goals aid.now }
     ensures sem {
-        result ≡ Ok tt → (i : ℕ) → i < o.now.end →
+        result ≡ Ok tt →
+        specs.typed_gate.AllServed prg.now (specs.ring.whole d.now o.now) o.now.table.pots gs.now.gates →
+        (i : ℕ) → i < o.now.end →
         specs.MemberOkV3 prg.now (specs.ring.whole d.now o.now) o.now.table.pots i
     }
 {
@@ -278,16 +275,17 @@ pub fn finish(
     miss: &mut Miss, log: &mut Location, hints: &[u8],
 ) -> Result<(), CertError>
     requires decoded { specs.ring.DecodedTo ds.now os.now (length os.now) }
-    requires before { specs.ring.CheckedTo prg.now ds.now os.now k }
     requires sound {
         (d : List ℕ) (o : types.ring-Open) → specs.ring.At ds.now os.now k d o →
         specs.typed_bond.Sound prg.now o.table.cert.goals book.now
     }
-    requires marked {
-        (d : List ℕ) (o : types.ring-Open) → specs.ring.At ds.now os.now k d o →
-        specs.ring_gate.Marked prg.now d o gs.now.gates done.now
+    ensures checked {
+        result ≡ Ok tt →
+        specs.ring.CheckedTo prg.now ds.now os.now k →
+        ((d : List ℕ) (o : types.ring-Open) → specs.ring.At ds.now os.now k d o →
+            specs.ring_gate.Marked prg.now d o gs.now.gates done.now) →
+        specs.ring.CheckedTo prg.now ds.now os.now (k + 1)
     }
-    ensures checked { result ≡ Ok tt → specs.ring.CheckedTo prg.now ds.now os.now (k + 1) }
 {
     log.table = k;
     if k >= os.len() || k >= ds.len() { return Err(CertError::BadCount); }

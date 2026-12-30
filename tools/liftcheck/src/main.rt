@@ -7,6 +7,8 @@
 //!       [--expect-clock from-start|from-power-on] [--expect-flags N]
 //!       [--expect-dmc-silent 0|1|true|false] [--expect-goals ADDR&MASK=VAL,...]
 //!       [--expect-prg-len N] [--expect-prg-sha256 64HEX]
+//!       [--receipts FILE]    (with --gates: lines that `liftcheck books` printed for files of --gate-joint)
+//!   liftcheck books ROM GOALS [--threads N] FILE...
 //!   liftcheck run <rom.nes> <steps>
 //!   liftcheck reach ROM PADS ADDR&MASK=VAL,...
 //!
@@ -17,6 +19,7 @@
 
 mod parallel;
 mod gates;
+mod receipts;
 mod ring;
 mod witness;
 
@@ -532,6 +535,7 @@ struct ExpectOpts {
     also: Vec<ring::Also>,
     hands: Vec<lift::ring::Hand>,
     gated: Vec<gates::Gated>,
+    receipts: Option<String>,
 }
 
 const DUPLICATE_OPT_PREFIX: &str = "duplicate option: ";
@@ -645,6 +649,9 @@ fn read_condition(opts: &mut ExpectOpts, key: &str, val: &str) -> Result<(), Str
     } else if key == "--segment" {
         check_not_dup(opts.segment.is_some(), key)?;
         opts.segment = Some(val.to_string());
+    } else if key == "--receipts" {
+        check_not_dup(opts.receipts.is_some(), key)?;
+        opts.receipts = Some(val.to_string());
     } else if key == "--segment-joint" {
         check_not_dup(opts.segment_joint.is_some(), key)?;
         opts.segment_joint = Some(val.to_string());
@@ -834,6 +841,7 @@ fn parse_expect_opts(args: &[String]) -> Result<ExpectOpts, String> {
         also: Vec::new(),
         hands: Vec::new(),
         gated: Vec::new(),
+        receipts: None,
     };
     let mut acc: Vec<u8> = Vec::new();
     let mut i: usize = 3;
@@ -926,6 +934,9 @@ fn share_books(opts: &mut ExpectOpts) -> Result<(), String> {
 fn check_combined(opts: &ExpectOpts) -> Result<(), String> {
     if opts.threads.is_some() && !is_ring(opts) && (opts.joint.is_none() || opts.via.is_some() || opts.segment.is_some()) {
         return Err("--threads needs --joint without --via or --segment, or tables with --also or --gates".to_string());
+    }
+    if opts.receipts.is_some() && opts.gated.is_empty() {
+        return Err("--receipts needs --gates: it is for the files of --gate-joint".to_string());
     }
     if opts.observe.is_some() != opts.through.is_some() || opts.observe.is_some() != opts.price.is_some() {
         return Err("use --observe, --observe-through and --observe-price together".to_string());
@@ -1141,9 +1152,40 @@ fn run_reach(args: &[String]) -> Result<String, String> {
     Ok(msg)
 }
 
+// books ROM GOALS [--threads N] FILE...: a receipt for each file of books, up
+// to the first one that is refused.
+fn run_books(args: &[String]) -> Result<String, String> {
+    let gs = parse_goals_arg(&args[3])?;
+    validate_goals_outside_stack(&gs)?;
+    let named = args[4] == "--threads";
+    if named && args.len() < 7 {
+        return Err("usage: liftcheck books ROM GOALS [--threads N] FILE...".to_string());
+    }
+    let workers = if named { parse_threads(&args[5])? } else { 1 };
+    let image = match fs::read(&args[2]) {
+        Ok(bytes) => bytes,
+        Err(e) => return Err(format!("cannot read rom {}: {}", args[2], e)),
+    };
+    let rom = match parse(&image) {
+        Ok(r) => r,
+        Err(e) => return Err(format!("bad rom {}: {:?}", args[2], e)),
+    };
+    validate_nrom_ntsc_rom(&image, &rom)?;
+    let digest = sha256_hex(&rom.prg);
+    let mut i: usize = if named { 6 } else { 4 };
+    while i + 1 < args.len() {
+        println!("{}", receipts::issue(&rom.prg, &digest, &gs, &args[i], workers)?);
+        i += 1;
+    }
+    receipts::issue(&rom.prg, &digest, &gs, &args[i], workers)
+}
+
 fn run(args: &[String], lower: bool) -> Result<String, String> {
     if !lower && args.len() >= 2 && args[1] == "reach" {
         return run_reach(args);
+    }
+    if !lower && args.len() >= 5 && args[1] == "books" {
+        return run_books(args);
     }
     if args.len() == 4 && args[1] == "run" {
         return run_concrete(&args[2], &args[3]);
@@ -1285,9 +1327,12 @@ fn run_ring(
     let mut log = Location::empty();
     let mut side: Option<usize> = None;
     let mut miss = lift::typed_gate::Miss::empty();
+    let mut receipts = receipts::Receipts::read(&opts.receipts, digest)?;
+    let mut taken: Vec<lift::parts::Taken> = Vec::new();
     let checked = ring::verify(
         prg, cert, data, raw, &ds, &opts.hands, &opts.segment_joint, &opts.also, &opts.gated, gs, delay, remaining,
-        opts.any_shifts, opts.contracts, opts.threads.unwrap_or(1), &opts.carry, &mut side, &mut miss, &mut log,
+        opts.any_shifts, opts.contracts, opts.threads.unwrap_or(1), &opts.carry, &mut receipts, &mut taken,
+        &mut side, &mut miss, &mut log,
     );
     let v = match checked {
         Ok(v) => v,
@@ -1307,7 +1352,7 @@ fn run_ring(
     }
     let mut msg = segment_line(&v, opts, gs, delay, remaining, prg.len(), digest);
     msg.push_str(&format!(" tables={} exits={}", ds.len(), exits));
-    Ok(msg)
+    Ok(receipts.mark(msg))
 }
 
 fn ring_reason(e: CertError, log: &Location, side: Option<usize>) -> String {

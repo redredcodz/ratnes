@@ -100,7 +100,7 @@ typed_serve-serves-check_bound-2-allowed k over =
     absurd (omega only (over, small))
 
 pub typed_serve-serves-returns-clause-sem : typed_serve-serves-returns-clause-sem-goal
-typed_serve-serves-returns-clause-sem k ok g r row =
+typed_serve-serves-returns-clause-sem k ok proved g r row =
     let prg = k.args.prg.now in
     let c = with_ram k.args.c.now k.args.raw.now k.args.off k.args.count true in
     let pots = k.args.pots.now in
@@ -122,7 +122,7 @@ typed_serve-serves-returns-clause-sem k ok g r row =
     let roots : k.deref-6.result.now ≡ b.roots = grind_qf only k.deref-6.ensures.value in
     let xs : k.deref-7.result.now ≡ g1.terms = grind_qf only k.deref-7.ensures.value in
     let ys : k.deref-8.result.now ≡ j.terms = grind_qf only k.deref-8.ensures.value in
-    let sound : Allied prg c.goals j = elim k.requires.sound [
+    let sound : Allied prg c.goals j = elim proved [
           inl none ↦ absurd (k.if-len-eq0.is (k.len.ensures.value ∙ none)) | inr all ↦ all ] in
     let opens : (s : LState) → Obeys g1.table r1 s → Lawful j.table s × Opens j b.roots s =
         subst (λ (rs : List ℕ). (s : LState) → Obeys g1.table r1 s → Lawful j.table s × Opens j rs s) roots
@@ -143,7 +143,7 @@ typed_serve-serves-returns-clause-sem k ok g r row =
         (subst (λ (z : Row). Served prg c pots gs g1 z) here served)
 
 pub typed_serve-enters-returns-clause-sem : typed_serve-enters-returns-clause-sem-goal
-typed_serve-enters-returns-clause-sem k ok =
+typed_serve-enters-returns-clause-sem k ok promise =
     let c = with_ram k.args.c.now k.args.raw.now k.args.off k.args.count true in
     let g = k.args.g.now in
     let r = k.args.r.now in
@@ -164,6 +164,6 @@ typed_serve-enters-returns-clause-sem k ok =
         let bill : toll g.terms s ≤ most = high s here meets.0.3 in
         ((k.lawful.ensures.sem k.if-not-lawful.is s here, meets), omega only bill) in
     let room : g.d * m.h + (r.g + most) < g.claim = grind_qf only ok in
-    entered k.args.prg.now c k.args.pots.now k.args.i g r m v a (r.g + most) k.requires.promise at
+    entered k.args.prg.now c k.args.pots.now k.args.i g r m v a (r.g + most) promise at
         k.element-pots.is k.if-started-ne1.is (flat_plain v (k.plain.ensures.sem k.if-not-plain.is))
         k.member_to_abs_state_raw-a.ensures.sem inside room

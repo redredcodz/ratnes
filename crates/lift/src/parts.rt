@@ -5,6 +5,8 @@
 //! See specs/Parts.antt.
 #![dialect(Rust)]
 
+use std::cell::Seen;
+
 use crate::cert::{CertError, Certificate, GoalRec, VerifiedClaim};
 use crate::cert_v3::{check_certificate_v3_core, parse_cert_v3_tables, Location};
 use crate::pot::PotRecV3;
@@ -92,6 +94,30 @@ pub fn open(prg: &[u8], bytes: &[u8], file: &[u8], log: &mut Location) -> Result
     let (cert, pots, flags, off, count) = parse_cert_v3_tables(bytes)?;
     let shelf = books(prg, &cert.goals, file, log)?;
     Ok(Plan { cert, pots, flags, off, count, shelf })
+}
+
+/// Books whose rows nobody has looked at in this run, and the goals that they
+/// are for. This takes no memory: it only lets a statement speak of them after
+/// they are gone.
+pub struct Taken {
+    pub goals: Seen<Vec<GoalRec>>,
+    pub aid: Seen<Aid>,
+}
+
+impl Taken {
+    pub fn of(goals: &Vec<GoalRec>, aid: &Aid) -> Taken
+        ensures goals { result.goals.1 ≡ goals.now }
+        ensures aid { result.aid.1 ≡ aid.now }
+    {
+        Taken { goals: Seen::of(goals), aid: Seen::of(aid) }
+    }
+}
+
+/// Read a file of books, except for the rows. This proves nothing about its
+/// contracts: what relies on them says so. See Vouched in specs/Parts.antt.
+pub fn take(prg: &[u8], gs: &[GoalRec], file: &[u8], log: &mut Location) -> Result<Aid, CertError> {
+    let p = books(prg, gs, file, log)?;
+    Ok(Aid { book: typed_pass::none(), joint: p.joint })
 }
 
 /// Part number t does what it says. If not, the log has the place that

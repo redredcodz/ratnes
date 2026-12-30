@@ -6,15 +6,20 @@ use std::fs;
 
 use lift::CertError;
 use lift::cert_v3::Location;
+use lift::parts::{self, Taken};
 use lift::ring::Open;
-use lift::ring_gate::{finish, read, serve};
+use lift::ring_gate::{Gates, finish, read, serve};
 use lift::typed_gate::{Miss, Part};
 use lift::typed_serve::Spot;
 
 use crate::parallel;
+use crate::receipts::Receipts;
 use crate::ring::Fault;
 
-ghost { from Rattle.lift.specs.Ring use CheckedTo, DecodedTo };
+ghost { from Rattle.lift.specs.Parts use Vouched };
+ghost { from Rattle.lift.specs.Ring use CheckedTo, Decoded, DecodedTo };
+ghost { from Rattle.lift.specs.RingGate use Marked };
+ghost { from Rattle.lift.types use typed_serve-Spot as Spot };
 
 /// The file of the gates of a table, and the files of the books between them.
 #[derive(Clone, Debug, Drop)]
@@ -34,14 +39,75 @@ pub fn of(all: &[Gated], k: usize) -> usize {
     i
 }
 
-/// Like lift::ring::check_next.
+// The rows that the books b, for which there is a receipt, serve besides those
+// in done. Their own rows stay unread.
+fn trust(
+    prg: &[u8], d: &[u8], o: &Open, gs: &Gates, b: &[u8], path: String, taken: &mut Vec<Taken>,
+    done: Vec<Spot>, miss: &mut Miss, log: &mut Location,
+) -> Result<Vec<Spot>, Fault>
+    requires decoded { Decoded d.now o.now }
+    ensures kept { Vouched prg.now taken.new → Vouched prg.now taken.old }
+    ensures after {
+        (v : List Spot) → result ≡ Ok v → Vouched prg.now taken.new →
+        Marked prg.now d.now o.now gs.now.gates done → Marked prg.now d.now o.now gs.now.gates v
+    }
+{
+    let aid = match parts::take(prg, &o.table.cert.goals, b, log) {
+        Ok(v) => v,
+        Err(e) => return Err(Fault::Gate(e, path)),
+    };
+    taken.push(Taken::of(&o.table.cert.goals, &aid));
+    let v = match serve(prg, d, o, gs, &aid, done, miss) {
+        Ok(v) => v,
+        Err(e) => return Err(Fault::Gate(e, path)),
+    };
+    Ok(v)
+}
+
+// The rows that the books in the file serve besides those in done.
+fn next(
+    prg: &[u8], d: &[u8], o: &Open, gs: &Gates, path: String, k: usize, workers: usize,
+    receipts: &mut Receipts, taken: &mut Vec<Taken>, done: Vec<Spot>,
+    side: &mut Option<usize>, miss: &mut Miss, log: &mut Location,
+) -> Result<Vec<Spot>, Fault>
+    requires decoded { Decoded d.now o.now }
+    ensures kept { Vouched prg.now taken.new → Vouched prg.now taken.old }
+    ensures after {
+        (v : List Spot) → result ≡ Ok v → Vouched prg.now taken.new →
+        Marked prg.now d.now o.now gs.now.gates done → Marked prg.now d.now o.now gs.now.gates v
+    }
+{
+    let b = match crate::read_joint(&Some(path.clone()), Some(k)) {
+        Ok(b) => b,
+        Err(e) => return Err(Fault::File(e)),
+    };
+    if let Some(line) = receipts.find(&b, &o.table.cert.goals) {
+        receipts.used.push(line);
+        return trust(prg, d, o, gs, &b, path, taken, done, miss, log);
+    }
+    let aid = match parallel::shelf(prg, &o.table.cert.goals, &b, workers, side, log) {
+        Ok(v) => v,
+        Err(e) => return Err(Fault::Gate(e, path)),
+    };
+    let v = match serve(prg, d, o, gs, &aid, done, miss) {
+        Ok(v) => v,
+        Err(e) => return Err(Fault::Gate(e, path)),
+    };
+    Ok(v)
+}
+
+/// Like lift::ring::check_next. The books in taken were not looked at.
 pub fn check(
     prg: &[u8], ds: &[Vec<u8>], os: &[Open], k: usize, contracts: bool, extra: &[u8], gated: &Gated,
-    workers: usize, side: &mut Option<usize>, miss: &mut Miss, log: &mut Location, hints: &[u8],
+    workers: usize, receipts: &mut Receipts, taken: &mut Vec<Taken>,
+    side: &mut Option<usize>, miss: &mut Miss, log: &mut Location, hints: &[u8],
 ) -> Result<(), Fault>
     requires decoded { DecodedTo ds.now os.now (length os.now) }
-    requires before { CheckedTo prg.now ds.now os.now k }
-    ensures checked { result ≡ Ok tt → CheckedTo prg.now ds.now os.now (k + 1) }
+    ensures kept { Vouched prg.now taken.new → Vouched prg.now taken.old }
+    ensures checked {
+        result ≡ Ok tt → Vouched prg.now taken.new →
+        CheckedTo prg.now ds.now os.now k → CheckedTo prg.now ds.now os.now (k + 1)
+    }
 {
     log.table = k;
     if k >= ds.len() || k >= os.len() { return Err(Fault::Check(CertError::BadCount)); }
@@ -57,18 +123,7 @@ pub fn check(
     let mut i: usize = 0;
     while i < gated.books.len() {
         let path = gated.books[i].clone();
-        let b = match crate::read_joint(&Some(path.clone()), Some(k)) {
-            Ok(b) => b,
-            Err(e) => return Err(Fault::File(e)),
-        };
-        let aid = match parallel::shelf(prg, &os[k].table.cert.goals, &b, workers, side, log) {
-            Ok(v) => v,
-            Err(e) => return Err(Fault::Gate(e, path)),
-        };
-        done = match serve(prg, &ds[k], &os[k], &gs, &aid, done, miss) {
-            Ok(v) => v,
-            Err(e) => return Err(Fault::Gate(e, path)),
-        };
+        done = next(prg, &ds[k], &os[k], &gs, path, k, workers, receipts, taken, done, side, miss, log)?;
         i += 1;
     }
     let book = match parallel::shelf(prg, &os[k].table.cert.goals, extra, workers, side, log) {

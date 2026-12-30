@@ -472,7 +472,10 @@ pub(crate) fn link(
     log: &mut Location,
 ) -> Result<(), CertError>
     requires checked { specs.batch.Valid prg.now data.now p.now }
-    requires tail { specs.batch.Priced prg.now ys.now f.now }
+    requires tail {
+        (f.now.off + f.now.count * 4 ≤ length ys.now)
+        × specs.CertStructOk (specs.batch.remainder f.now ys.now)
+    }
     ensures links {
         result ≡ Ok tt → specs.batch.Linked prg.now data.now p.now ys.now f.now delay r gs.now
             (length p.now.cert.members)

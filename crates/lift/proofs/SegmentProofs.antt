@@ -70,7 +70,8 @@ batch-funds-returns-clause-paid known hit =
 pub batch-chain_joined-link-requires-clause-tail :
     batch-chain_joined-link-requires-clause-tail-goal
 batch-chain_joined-link-requires-clause-tail known =
-    known.read_chain-f.ensures.accepted known.in_ok-f.field-0 known.in_ok-f.is
+    let priced = known.read_chain-f.ensures.accepted known.in_ok-f.field-0 known.in_ok-f.is in
+    (priced.0, priced.1.1)
 
 pub batch-priced_via_located-alternatives-requires-clause-tail :
     batch-priced_via_located-alternatives-requires-clause-tail-goal

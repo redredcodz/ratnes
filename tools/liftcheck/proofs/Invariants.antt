@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.lift.specs.Parts use Shown
+from Rattle.lift.specs.Parts use Shown, Vouched
 from Rattle.lift.specs.Ring use At, CheckedTo
 from Rattle.lift.specs.RingGate use Marked
 from Rattle.lift.types use ring-Open as Open
@@ -12,10 +12,12 @@ from RattleGenerated.Prelude use List, true, ◌≡◌, ◌⊎◌
 from native.List use get_elem?, length
 from std.Option use some
 
--- The first k tables are accepted with their own books.
+-- The first k tables are accepted with their own books, if those that were
+-- taken by receipt are right.
 abbrev pub ring-check_all {𝓁} : ring-check_all-given {𝓁, _}
 ring-check_all = record {
-    loop-k = λ now. (now.k ≤ length now.os.now) × CheckedTo now.prg.now now.ds.now now.os.now now.k;
+    loop-k = λ now. (now.k ≤ length now.os.now)
+        × (Vouched now.prg.now now.taken.old → CheckedTo now.prg.now now.ds.now now.os.now now.k);
 }
 
 -- The marks so far stand for parts that are right.
@@ -31,9 +33,11 @@ parallel-either = record {
             (get_elem? now.a.now u ≡ some true) ⊎ (get_elem? now.b.now u ≡ some true));
 }
 
--- The rows of gates that the files so far have served.
+-- The rows of gates that the files so far have served, if those that were
+-- taken by receipt are right.
 abbrev pub gates-check {𝓁} : gates-check-given {𝓁, _}
 gates-check = record {
-    loop-i = λ now. (d : List _) (o : Open) → At now.ds.now now.os.now now.k d o →
-        Marked now.prg.now d o now.gs.gates now.done;
+    loop-i = λ now. (Vouched now.prg.now now.taken.old → Vouched now.prg.now now.args.taken.old)
+        × (Vouched now.prg.now now.taken.old → (d : List _) (o : Open) → At now.ds.now now.os.now now.k d o →
+            Marked now.prg.now d o now.gs.gates now.done);
 }

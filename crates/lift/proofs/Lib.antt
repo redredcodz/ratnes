@@ -807,8 +807,7 @@ pub from Rattle.lift.crate.proofs.RingGateProofs use
     ring_gate-complete-returns-clause-sem,
     ring_gate-through-check_bound-2-allowed,
     ring_gate-through-check_bound-3-allowed,
-    ring_gate-through-enters-requires-clause-promise,
-    ring_gate-finish-all_hold-requires-clause-served,
+    ring_gate-through-returns-clause-sem,
     ring_gate-finish-check_prefix_v3-requires-clause-sound,
     ring_gate-finish-returns-clause-checked
 pub mod PartsProofs

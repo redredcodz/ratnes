@@ -59,7 +59,7 @@ from Rattle.lift.specs.TypedFast use Settles
 from Rattle.lift.specs.TypedPass use AllLeave, GoalsTo, SoundTo
 from Rattle.lift.specs.TypedDeep use Grounds, Strip, Twin
 from Rattle.lift.specs.TypedPlace use CellsTo, Covers, KindsIn, Pieces, PutsTo, Returns, TiesIn, TiesTo, VowsTo
-from Rattle.lift.specs.TypedBond use CellsOwned, DoorsTo, SidesTo, SwornTo, TiesOwned
+from Rattle.lift.specs.TypedBond use CellsOwned, DoorsTo, SidesTo, Sound, SwornTo, TiesOwned
 from Rattle.lift.specs.TypedLine use Backs, Inside, LandsUpTo, Parts, RowsTo
 from Rattle.lift.specs.Parts use DoneTo, MarkedTo
 from Rattle.lift.specs.TypedPrice use AboveTo, BelowTo, SpendsTo, share
@@ -100,7 +100,7 @@ from Rattle.lift.crate.given use
     ring_gate-rows-given, ring_gate-entrances-given, ring_gate-read-given, ring_gate-serve_all-given,
     ring_gate-has-given, ring_gate-all_rows-given, ring_gate-complete-given, ring_gate-entrance-given, ring_gate-all_hold-given
 from Rattle.lift.specs.TypedGate use
-    AllCells, LeaveTo, Obeys, OpenAt, RowAt, Small, Suits, counted, counted_to, gathered
+    AllCells, AllServed, LeaveTo, Obeys, OpenAt, RowAt, Small, Suits, counted, counted_to, gathered
 from Rattle.lift.specs.TypedLaw use Lawful
 from Rattle.lift.specs.TypedPrice use toll_to
 from Rattle.lift.specs.Typed use Pair
@@ -2567,7 +2567,9 @@ ring_gate-read = record {
 abbrev pub ring_gate-serve_all {𝓁} : ring_gate-serve_all-given {𝓁, _}
 ring_gate-serve_all = record {
     loop-i = λ now. (now.i ≤ length now.j.now.bonds)
-        × Marked now.prg.now now.d.now now.o.now now.gs.now.gates now.done;
+        × (Sound now.prg.now now.o.now.table.cert.goals now.aid.now →
+            Marked now.prg.now now.d.now now.o.now now.gs.now.gates (now.args.done) →
+            Marked now.prg.now now.d.now now.o.now now.gs.now.gates now.done);
     loop-i-measure = λ now. length now.j.bonds - now.i;
 }
 
@@ -2599,7 +2601,8 @@ ring_gate-entrance = record {
 abbrev pub ring_gate-all_hold {𝓁} : ring_gate-all_hold-given {𝓁, _}
 ring_gate-all_hold = record {
     loop-i = λ now. (now.i ≤ now.o.now.end)
-        × ((j : ℕ) → j < now.i → MemberOkV3 now.prg.now (whole now.d.now now.o.now) now.o.now.table.pots j)
+        × (AllServed now.prg.now (whole now.d.now now.o.now) now.o.now.table.pots now.gs.now.gates →
+            (j : ℕ) → j < now.i → MemberOkV3 now.prg.now (whole now.d.now now.o.now) now.o.now.table.pots j)
         × Booked now.prg.now now.o.now.table.cert.goals now.cache;
     loop-i-measure = λ now. now.o.end - now.i;
 }
